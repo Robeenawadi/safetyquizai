@@ -106,6 +106,18 @@ a { color: inherit; }
 .option-text { font-size: 16px; line-height: 1.45; flex: 1; }
 .option-check { width: 20px; color: transparent; font-weight: 800; }
 .selected .option-check { color: #b17a12; }
+.instant-feedback { margin-top: 18px; padding: 16px 17px; border-right: 4px solid var(--green); background: var(--green-soft); color: #245d4d; animation: feedback-in .22s ease-out; }
+.instant-feedback.is-wrong { border-right-color: var(--red); background: var(--red-soft); color: #874d4a; }
+.feedback-heading { display: flex; align-items: center; gap: 9px; }
+.feedback-heading strong { font-size: 15px; }
+.feedback-icon { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--green); color: #fff; font-weight: 800; }
+.is-wrong .feedback-icon { background: var(--red); }
+.feedback-label { margin-right: auto; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; opacity: .72; font-weight: 800; }
+.instant-feedback p { margin: 10px 0 8px; font-size: 14px; line-height: 1.55; }
+.instant-feedback p b { font-weight: 800; }
+.feedback-explanation { padding-top: 9px; border-top: 1px solid rgba(36,93,77,.2); font-size: 13px; line-height: 1.6; }
+.is-wrong .feedback-explanation { border-top-color: rgba(135,77,74,.2); }
+@keyframes feedback-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 .question-navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 37px; padding-top: 20px; border-top: 1px solid var(--line); color: #8d949d; font-size: 12px; }
 .nav-button { border: 0; padding: 12px 3px; font-weight: 800; background: transparent; }
 .nav-button.primary { color: var(--navy); }

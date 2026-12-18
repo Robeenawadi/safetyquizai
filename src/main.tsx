@@ -20,6 +20,12 @@ const examMeta = [
   { label: 'מבחן תרגול 01', title: 'יסודות הבטיחות באתר', description: 'עקרונות יסוד, אחריות מנהל העבודה וסביבת עבודה בטוחה.', tone: 'amber' },
   { label: 'מבחן תרגול 02', title: 'עבודה בגובה ובנייה', description: 'סולמות, פיגומים, הגנות נפילה ועבודות בנייה.', tone: 'blue' },
   { label: 'מבחן תרגול 03', title: 'עגורנים, הרמה וניהול סיכונים', description: 'מכונות הרמה, ציוד, בדיקות וניהול סיכונים באתר.', tone: 'green' },
+  ...Array.from({ length: 8 }, (_, index) => ({
+    label: `מבחן תרגול ${String(index + 4).padStart(2, '0')}`,
+    title: `מאגר משרד העבודה ${index + 4}`,
+    description: '50 שאלות נוספות מתוך המאגר המצורף, לפי פרקי הבטיחות המקוריים.',
+    tone: ['amber', 'blue', 'green'][index % 3],
+  })),
 ]
 
 function readSavedSession(): SavedSession | null {
@@ -161,7 +167,7 @@ function HomeScreen({ savedSession, onStart, onResume }: { savedSession: SavedSe
         <section className="hero-section">
           <div className="hero-copy">
             <p className="eyebrow"><span className="eyebrow-line" /> הכנה ממוקדת למבחן הבטיחות</p>
-            <h1>שלוש ערכות.<br /><em>150 שאלות.</em><br />תרגול אחד שמתקדם איתך.</h1>
+            <h1>{exams.length} ערכות.<br /><em>{exams.length * 50} שאלות.</em><br />תרגול אחד שמתקדם איתך.</h1>
             <p className="hero-description">תרגול דיגיטלי בעברית למנהל עבודה בבנייה — בחר מבחן, ענה בקצב שלך וקבל מפתח תשובות עם הסברים בסיום.</p>
             <div className="hero-actions">
               <a className="text-link" href="#exam-list">בחירת מבחן <span>←</span></a>
@@ -171,10 +177,10 @@ function HomeScreen({ savedSession, onStart, onResume }: { savedSession: SavedSe
           </div>
           <div className="hero-panel" aria-label="סיכום התרגול">
             <div className="panel-topline"><span>תרגול דיגיטלי</span><span>2026</span></div>
-            <div className="panel-number">03</div>
+            <div className="panel-number">{String(exams.length).padStart(2, '0')}</div>
             <div className="panel-title">מבחני תרגול<br /><strong>בטיחות בבנייה</strong></div>
             <div className="panel-rule" />
-            <div className="panel-foot"><span>150 שאלות ייחודיות</span><span>01—03</span></div>
+            <div className="panel-foot"><span>{exams.length * 50} שאלות ייחודיות</span><span>01—{String(exams.length).padStart(2, '0')}</span></div>
           </div>
         </section>
 
@@ -187,7 +193,7 @@ function HomeScreen({ savedSession, onStart, onResume }: { savedSession: SavedSe
         )}
 
         <section className="exam-list-section" id="exam-list">
-          <div className="section-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> בחר את נקודת הפתיחה</p><h2>שלושת המבחנים</h2></div><span className="section-count">03 ערכות · 150 שאלות</span></div>
+          <div className="section-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> בחר את נקודת הפתיחה</p><h2>מבחני התרגול</h2></div><span className="section-count">{exams.length} ערכות · {exams.length * 50} שאלות</span></div>
           <div className="exam-cards">
             {examMeta.map((meta, index) => (
               <article className={`exam-card exam-card-${meta.tone}`} key={meta.label}>
@@ -199,7 +205,7 @@ function HomeScreen({ savedSession, onStart, onResume }: { savedSession: SavedSe
           </div>
         </section>
 
-        <section className="how-section"><div className="how-intro"><p className="eyebrow"><span className="eyebrow-line" /> פשוט להתחיל</p><h2>איך זה עובד?</h2></div><div className="how-steps"><div><b>01</b><strong>בחר מבחן</strong><span>שלוש ערכות, 50 שאלות בכל אחת.</span></div><div><b>02</b><strong>ענה ונווט</strong><span>סמן, חזור וסקור לפני ההגשה.</span></div><div><b>03</b><strong>למד מהתוצאה</strong><span>ציון, הסבר ומקור לכל שאלה.</span></div></div></section>
+        <section className="how-section"><div className="how-intro"><p className="eyebrow"><span className="eyebrow-line" /> פשוט להתחיל</p><h2>איך זה עובד?</h2></div><div className="how-steps"><div><b>01</b><strong>בחר מבחן</strong><span>{exams.length} ערכות, 50 שאלות בכל אחת.</span></div><div><b>02</b><strong>ענה וקבל תיקון</strong><span>התשובה הנכונה וההסבר מופיעים מיד.</span></div><div><b>03</b><strong>למד מהתוצאה</strong><span>סקור, הגש וקבל ציון מלא בסיום.</span></div></div></section>
       </main>
       <footer className="site-footer"><span>תרגול בטיחות למנהל עבודה</span><span>מקור השאלות וההסברים מצוין במסך התוצאות</span></footer>
     </div>
@@ -246,15 +252,21 @@ function ExamScreen({ exam, examIndex, question, currentIndex, answers, answered
               <div className="question-kicker"><span>שאלה {String(currentIndex + 1).padStart(2, '0')}</span><span className="question-tag">בחירה אחת</span></div>
               <h2>{question.stem}</h2>
               <div className="options-list">{question.options.map((option, index) => <button key={option} className={`option-button ${answers[currentIndex] === index ? 'selected' : ''}`} onClick={() => onAnswer(index)}><span className="option-letter">{optionLetters[index]}</span><span className="option-text">{option}</span><span className="option-check">✓</span></button>)}</div>
+              {answers[currentIndex] !== null && <InstantFeedback question={question} selected={answers[currentIndex] as number} />}
               <div className="question-navigation"><button className="nav-button secondary" onClick={onPrevious} disabled={currentIndex === 0}>→ הקודם</button><span>{currentIndex + 1} / {exam.length}</span>{currentIndex === exam.length - 1 ? <button className="nav-button primary" onClick={onReview}>סקירה והגשה <span>←</span></button> : <button className="nav-button primary" onClick={onNext}>השאלה הבאה <span>←</span></button>}</div>
             </div>
-            <aside className="exam-aside"><div className="aside-card"><span className="aside-number">{String(currentIndex + 1).padStart(2, '0')}</span><div><strong>השאלה שלך</strong><span>בחר תשובה אחת כדי להמשיך. אפשר לחזור ולשנות בכל שלב.</span></div></div><div className="aside-note"><span className="note-mark">i</span><span>התשובות וההסברים ייחשפו רק לאחר ההגשה.</span></div></aside>
+            <aside className="exam-aside"><div className="aside-card"><span className="aside-number">{String(currentIndex + 1).padStart(2, '0')}</span><div><strong>השאלה שלך</strong><span>בחר תשובה אחת כדי לקבל תיקון והסבר מיד במקום.</span></div></div><div className="aside-note"><span className="note-mark">i</span><span>אפשר לשנות תשובה בכל שלב. המשוב יתעדכן מיד.</span></div></aside>
           </section>
         )}
       </main>
       {submitOpen && <SubmitDialog unanswered={unanswered} onCancel={onCancelSubmit} onConfirm={onConfirmSubmit} />}
     </div>
   )
+}
+
+function InstantFeedback({ question, selected }: { question: ExamQuestion; selected: number }) {
+  const correct = selected === question.answer
+  return <div className={`instant-feedback ${correct ? 'is-correct' : 'is-wrong'}`} role="status"><div className="feedback-heading"><span className="feedback-icon">{correct ? '✓' : '!'}</span><strong>{correct ? 'נכון — כל הכבוד' : 'לא הפעם — הנה התיקון'}</strong><span className="feedback-label">משוב מיידי</span></div><p>{correct ? 'התשובה שבחרת נכונה.' : <>התשובה הנכונה היא <b>{optionLetters[question.answer]}. {question.options[question.answer]}</b></>}</p><div className="feedback-explanation"><strong>הסבר:</strong> {question.explanation}</div></div>
 }
 
 function ReviewPanel({ exam, answers, unanswered, onOpenQuestion, onCloseReview, onRequestSubmit }: { exam: ExamQuestion[]; answers: Answer[]; unanswered: number; onOpenQuestion: (index: number) => void; onCloseReview: () => void; onRequestSubmit: () => void }) {
