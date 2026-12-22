@@ -20,6 +20,11 @@ const contentTypes = {
 
 const server = createServer(async (request, response) => {
   const requestPath = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`).pathname
+  if (requestPath.startsWith('/api/')) {
+    response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' })
+    response.end(JSON.stringify({ error: 'not_found' }))
+    return
+  }
   const relativePath = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '')
   const filePath = path.resolve(root, relativePath)
   const insideRoot = filePath === root || filePath.startsWith(`${root}${path.sep}`)
