@@ -1,32 +1,21 @@
 {
   "name": "safetyquiz",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch server/index.ts",
-    "build": "tsc --noEmit && vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist-server",
-    "start": "NODE_ENV=production node dist-server/index.js",
-    "db:migrate": "tsx server/migrate.ts",
-    "test": "tsx --test tests/examLogic.test.mjs tests/serverValidation.test.mjs"
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/examLogic.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
-    "cookie": "latest",
-    "dotenv": "latest",
-    "esbuild": "latest",
-    "express": "latest",
-    "jose": "latest",
-    "mysql2": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "tsx": "latest",
     "typescript": "latest",
     "vite": "latest"
   },
   "devDependencies": {
-    "@types/express": "latest",
-    "@types/node": "latest",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0"
   }
