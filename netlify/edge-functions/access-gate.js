@@ -1,6 +1,11 @@
+import { getStore } from '@netlify/blobs'
+
 const COOKIE_NAME = '__Host-safetyquiz_access'
+const DEVICE_COOKIE_NAME = '__Host-safetyquiz_device'
+const CLAIMS_STORE_NAME = 'safetyquiz-access-claims-v1'
 const encoder = new TextEncoder()
 const DAY_MS = 24 * 60 * 60 * 1000
+const DEVICE_MAX_AGE = Math.floor((90 * DAY_MS) / 1000)
 
 function env(name) {
   return globalThis.Netlify?.env?.get(name) || ''
@@ -29,9 +34,13 @@ function constantTimeEqual(left, right) {
   return difference === 0
 }
 
-async function digestCode(code) {
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(code))
+async function digestText(text) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(text))
   return bytesToBase64Url(new Uint8Array(digest))
+}
+
+async function digestCode(code) {
+  return digestText(code)
 }
 
 async function sign(value, secret) {
@@ -61,6 +70,23 @@ function readCodes() {
   } catch {
     return []
   }
+}
+
+function newDeviceToken() {
+  return crypto.randomUUID()
+}
+
+async function deviceBinding(request, deviceToken) {
+  const userAgent = request.headers.get('user-agent') || 'unknown'
+  return digestText(`${deviceToken}|${userAgent}`)
+}
+
+function claimsStore() {
+  return getStore(CLAIMS_STORE_NAME)
+}
+
+function cookie(name, value, maxAge) {
+  return `${name}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`
 }
 
 function responseHeaders() {
@@ -104,15 +130,22 @@ function gatePage(message = '') {
       <input id="code" name="code" required autocomplete="one-time-code" autofocus>
       <button type="submit">כניסה לתרגול</button>
     </form>
-    <small>הקוד אישי ותקף למשך 90 יום ממועד ההנפקה.</small>
+    <small>כל קוד ניתן להפעלה פעם אחת ונקשר למכשיר הראשון. תוקף הקוד: 90 יום.</small>
   </main>
 </body>
 </html>`
 }
 
-async function validSession(request, secret, codes) {
+function gateResponse(message, deviceToken, status = 401) {
+  const headers = responseHeaders()
+  headers['set-cookie'] = cookie(DEVICE_COOKIE_NAME, deviceToken, DEVICE_MAX_AGE)
+  return new Response(gatePage(message), { status, headers })
+}
+
+async function validSession(request, secret, codes, store) {
   const token = readCookie(request, COOKIE_NAME)
-  if (!token) return false
+  const deviceToken = readCookie(request, DEVICE_COOKIE_NAME)
+  if (!token || !deviceToken) return false
   const [payloadPart, signaturePart] = token.split('.')
   if (!payloadPart || !signaturePart) return false
   try {
@@ -120,6 +153,8 @@ async function validSession(request, secret, codes) {
     if (!payload.id || !Number.isInteger(payload.exp) || payload.exp <= Date.now()) return false
     const code = codes.find((entry) => entry.id === payload.id)
     if (!code || Number(code.expiresAt) <= Date.now()) return false
+    const claim = await store.get(`claim:${payload.id}`, { type: 'json' })
+    if (!claim || claim.bindingHash !== await deviceBinding(request, deviceToken)) return false
     const expected = await sign(payloadPart, secret)
     return constantTimeEqual(base64UrlToBytes(signaturePart), base64UrlToBytes(expected))
   } catch {
@@ -127,13 +162,30 @@ async function validSession(request, secret, codes) {
   }
 }
 
-async function verifySubmittedCode(request, secret, codes) {
+async function claimCode(store, match, request, deviceToken) {
+  const bindingHash = await deviceBinding(request, deviceToken)
+  const key = `claim:${match.id}`
+  const existing = await store.get(key, { type: 'json' })
+  if (existing) return existing.bindingHash === bindingHash
+  const result = await store.setJSON(key, {
+    bindingHash,
+    claimedAt: Date.now(),
+    expiresAt: Number(match.expiresAt),
+  }, { onlyIfNew: true })
+  if (result.modified) return true
+  const winner = await store.get(key, { type: 'json' })
+  return Boolean(winner && winner.bindingHash === bindingHash)
+}
+
+async function verifySubmittedCode(request, secret, codes, store, deviceToken) {
   const form = await request.formData()
   const code = String(form.get('code') || '').trim().toUpperCase()
-  if (!code) return null
+  if (!code) return { error: 'הקוד שגוי או שפג תוקפו.' }
   const hash = await digestCode(code)
   const match = codes.find((entry) => entry.codeHash === hash && Number(entry.expiresAt) > Date.now())
-  if (!match) return null
+  if (!match) return { error: 'הקוד שגוי או שפג תוקפו.' }
+  const claimed = await claimCode(store, match, request, deviceToken)
+  if (!claimed) return { error: 'הקוד כבר הופעל במכשיר אחר.' }
   const payloadPart = textToBase64Url(JSON.stringify({ id: match.id, exp: Number(match.expiresAt) }))
   const signature = await sign(payloadPart, secret)
   return {
@@ -146,19 +198,26 @@ export default async (request, context) => {
   const url = new URL(request.url)
   const secret = env('ACCESS_SIGNING_SECRET')
   const codes = readCodes()
+  const deviceToken = readCookie(request, DEVICE_COOKIE_NAME) || newDeviceToken()
 
   if (url.pathname === '/__access/verify' && request.method === 'POST') {
-    if (!secret || codes.length === 0) return new Response(gatePage('מערכת הקודים עדיין לא הוגדרה.'), { status: 503, headers: responseHeaders() })
-    const session = await verifySubmittedCode(request, secret, codes)
-    if (!session) return new Response(gatePage('הקוד שגוי או שפג תוקפו.'), { status: 401, headers: responseHeaders() })
-    return new Response(null, {
-      status: 303,
-      headers: {
+    if (!secret || codes.length === 0) return gateResponse('מערכת הקודים עדיין לא הוגדרה.', deviceToken, 503)
+    try {
+      const result = await verifySubmittedCode(request, secret, codes, claimsStore(), deviceToken)
+      if (result.error) return gateResponse(result.error, deviceToken, 401)
+      const headers = new Headers({
         location: '/',
         'cache-control': 'no-store',
-        'set-cookie': `${COOKIE_NAME}=${session.token}; Max-Age=${session.maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`,
-      },
-    })
+      })
+      headers.append('set-cookie', cookie(DEVICE_COOKIE_NAME, deviceToken, DEVICE_MAX_AGE))
+      headers.append('set-cookie', cookie(COOKIE_NAME, result.token, result.maxAge))
+      return new Response(null, {
+        status: 303,
+        headers,
+      })
+    } catch {
+      return gateResponse('שירות רישום המכשירים אינו זמין כרגע. נסה שוב מאוחר יותר.', deviceToken, 503)
+    }
   }
 
   if (url.pathname === '/__access/logout') {
@@ -167,14 +226,18 @@ export default async (request, context) => {
       headers: {
         location: '/',
         'cache-control': 'no-store',
-        'set-cookie': `${COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`,
+        'set-cookie': cookie(COOKIE_NAME, '', 0),
       },
     })
   }
 
-  if (!secret || codes.length === 0) return new Response(gatePage('מערכת הקודים עדיין לא הוגדרה.'), { status: 503, headers: responseHeaders() })
-  if (await validSession(request, secret, codes)) return context.next()
-  return new Response(gatePage(), { status: 401, headers: responseHeaders() })
+  if (!secret || codes.length === 0) return gateResponse('מערכת הקודים עדיין לא הוגדרה.', deviceToken, 503)
+  try {
+    if (await validSession(request, secret, codes, claimsStore())) return context.next()
+  } catch {
+    return gateResponse('שירות רישום המכשירים אינו זמין כרגע. נסה שוב מאוחר יותר.', deviceToken, 503)
+  }
+  return gateResponse('', deviceToken)
 }
 
 export const config = { path: '/*', onError: 'fail' }
